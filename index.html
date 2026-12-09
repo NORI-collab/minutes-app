@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f4e79">
+  <title>議事録アプリ</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="app-header">
+    <h1>議事録アプリ</h1>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="live" role="tab">録音</button>
+    <button class="tab" data-tab="file" role="tab">ファイル</button>
+    <button class="tab" data-tab="history" role="tab">履歴</button>
+    <button class="tab" data-tab="settings" role="tab">設定</button>
+  </nav>
+
+  <main>
+    <!-- 設定が未入力のときのお知らせ -->
+    <div id="setupNotice" class="notice hidden">
+      最初に「設定」タブで GAS の URL と合言葉を入れてください。
+    </div>
+
+    <!-- 録音（リアルタイム音声認識） -->
+    <section id="tab-live" class="panel active">
+      <div class="card">
+        <div class="rec-row">
+          <button id="recBtn" class="btn rec">● 録音開始</button>
+          <div class="rec-info">
+            <span id="recTime" class="rec-time">00:00</span>
+            <span id="recState" class="rec-state">停止中</span>
+          </div>
+        </div>
+        <p class="hint">画面をつけたまま置いてください。他のアプリに切り替えると認識が止まります（戻ると再開します）。</p>
+      </div>
+
+      <div class="card">
+        <label for="liveText" class="label">文字起こし（あとから直せます）</label>
+        <textarea id="liveText" rows="10" placeholder="録音を始めると、ここに文字が出ます。"></textarea>
+        <div id="interim" class="interim"></div>
+        <div class="row">
+          <button id="liveClear" class="btn ghost">消す</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <label for="liveTitle" class="label">会議タイトル（空欄なら自動）</label>
+        <input id="liveTitle" type="text" placeholder="例: 12月度 営業・サービス合同定例">
+        <button id="liveSummarize" class="btn primary wide">要約して保存</button>
+      </div>
+    </section>
+
+    <!-- 録音ファイルの読み込み -->
+    <section id="tab-file" class="panel">
+      <div class="card">
+        <label for="fileInput" class="label">録音ファイル（m4a・mp3・wav など）</label>
+        <input id="fileInput" type="file" accept="audio/*,.m4a,.mp3,.wav,.ogg,.aac">
+        <div id="fileInfo" class="hint"></div>
+        <label for="fileTitle" class="label">会議タイトル（空欄なら自動）</label>
+        <input id="fileTitle" type="text" placeholder="例: 12月度 営業・サービス合同定例">
+        <button id="fileStart" class="btn primary wide" disabled>文字起こしして保存</button>
+      </div>
+
+      <div id="fileProgressCard" class="card hidden">
+        <div id="fileStep" class="step-text"></div>
+        <progress id="fileProgress" max="100" value="0"></progress>
+        <div id="fileDetail" class="hint"></div>
+        <button id="fileRetry" class="btn hidden">続きからやり直す</button>
+      </div>
+    </section>
+
+    <!-- 履歴 -->
+    <section id="tab-history" class="panel">
+      <div class="card">
+        <div class="row space">
+          <span class="label">最新30件</span>
+          <button id="historyReload" class="btn ghost">読み込む</button>
+        </div>
+        <div id="historyStatus" class="hint"></div>
+        <ul id="historyList" class="history-list"></ul>
+      </div>
+    </section>
+
+    <!-- 設定 -->
+    <section id="tab-settings" class="panel">
+      <div class="card">
+        <label for="gasUrl" class="label">GAS の URL（…/exec で終わるもの）</label>
+        <input id="gasUrl" type="url" placeholder="https://script.google.com/macros/s/……/exec" autocomplete="off">
+        <label for="appToken" class="label">合言葉</label>
+        <input id="appToken" type="password" autocomplete="off">
+        <div class="row">
+          <button id="settingsSave" class="btn primary">保存</button>
+          <button id="settingsTest" class="btn">接続テスト</button>
+        </div>
+        <div id="settingsStatus" class="hint"></div>
+        <p class="hint">URLと合言葉はこのスマホの中（ブラウザ）にだけ保存されます。</p>
+      </div>
+      <div class="card">
+        <span class="label">使うときの注意</span>
+        <p class="hint">Gemini の無料枠では、送った内容が Google の製品改善に使われます。お客様の個人情報や社外秘の話は、名前を伏せるか、このアプリを使わないでください。</p>
+      </div>
+    </section>
+
+    <!-- 結果（要約） -->
+    <section id="result" class="card result hidden">
+      <div class="row space">
+        <span class="label">議事録</span>
+        <button id="resultClose" class="btn ghost small">閉じる</button>
+      </div>
+      <h2 id="resTitle"></h2>
+      <div id="resMeta" class="hint"></div>
+      <h3>要点サマリー</h3>
+      <p id="resSummary" class="pre"></p>
+      <h3>決定事項</h3>
+      <ul id="resDecisions"></ul>
+      <h3>ネクストアクション</h3>
+      <ul id="resActions"></ul>
+      <details>
+        <summary>文字起こし全文</summary>
+        <p id="resFull" class="pre full"></p>
+      </details>
+      <div class="row">
+        <button id="resCopy" class="btn primary">コピー</button>
+        <button id="resDownload" class="btn">.txt で保存</button>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- MP3 に変換するライブラリ（lamejs） -->
+  <script src="https://cdn.jsdelivr.net/npm/lamejs@1.2.1/lame.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
